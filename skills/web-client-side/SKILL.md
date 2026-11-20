@@ -59,6 +59,30 @@ XSS firing for other users. Self-XSS alone is not a finding (chain with CSRF).
 Reflected = Medium–High, stored/admin-context = High, UI is a CVSS judgment call
 (see `reporting`).
 
+### Bypassing CSP
+
+A found injection point that CSP blocks is not automatically dead — but a CSP
+bypass is **not itself XSS**. You still need to land actual script execution (or a
+data-exfil sink) in a real browser; "CSP is weak" alone is not a finding. Read the
+policy (`Content-Security-Policy` header / meta) and look for:
+```
+unsafe-inline          inline <script>/handlers run → inject directly
+unsafe-eval            eval/Function/setTimeout(str) sinks become usable
+missing object-src     <object>/<embed> data: or Flash-style vectors
+missing base-uri       inject <base href=//evil> to redirect relative script src
+nonce reused/static    a predictable or page-reused nonce → add it to your <script>
+                       (a per-request random nonce defeats this)
+allowlisted CDN with a JSONP/Angular/known gadget   e.g. a trusted host serving a
+   callback endpoint (?callback=) or an AngularJS/other library on the allowlist →
+   use the gadget to execute (CSP-bypass gadget hunting, à la Google CSP Evaluator)
+'strict-dynamic' + an injectable existing script loader
+report-only policy (Content-Security-Policy-Report-Only)   — not enforced at all
+```
+Also: `base-uri` + relative `<script src="app.js">` → `<base>` hijack; dangling-markup
+for data exfil when script is fully blocked. Confirm execution in a browser; if you
+can only show the policy is permissive but not *execute*, report it as a hardening
+issue (Low), not XSS.
+
 ## HTML injection
 
 Input rendered as raw HTML but **not** executing JS (sanitizer strips scripts but

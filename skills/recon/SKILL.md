@@ -52,6 +52,52 @@ hosts often have weaker auth than the marketing site.
 `target-corp.com`) — targets legitimately run surface off the apex domain. Validate
 ownership (WHOIS / shared cert chain) before treating a sibling TLD as in scope.
 
+### 1b. Subdomain takeover
+
+A subdomain whose DNS record points at a deprovisioned third-party service lets an
+attacker claim that service and serve content from a trusted, in-scope host (phishing,
+cookie theft on the parent domain, OAuth `redirect_uri` → ATO — chain in
+`web-auth-access-control`). High value because it bypasses same-origin trust.
+
+**Detect — a dangling record, not just a 404:**
+```bash
+# resolve CNAMEs; flag targets that point at a provider but don't resolve (NXDOMAIN)
+cat subs.txt | dnsx -silent -cname -resp
+# scanners for known fingerprints (leads, not proof):
+subjack -w subs.txt -ssl -c fingerprints.json ; nuclei -l subs.txt -t http/takeovers/
+```
+Candidate signals: a `CNAME` to a provider (`*.github.io`, `*.s3.amazonaws.com`,
+`*.herokudns.com`, `*.azurewebsites.net`, `cname.vercel-dns.com`, `*.fastly.net`,
+`*.zendesk.com`, `*.netlify.app`, `*.wordpress.com`) **plus** NXDOMAIN/`SERVFAIL` on
+that CNAME target, or a provider "unclaimed" error body.
+
+**Provider error strings that suggest a dangling/claimable resource:**
+```
+S3:         NoSuchBucket / "The specified bucket does not exist"
+Heroku:     "No such app"
+Fastly:     "Fastly error: unknown domain"
+Azure App:  "404 Web Site not found"
+Shopify:    "Sorry, this shop is currently unavailable"
+GitHub Pages: "There isn't a GitHub Pages site here"   ← MAY indicate a dangling claim
+```
+
+**False-positive discipline — do NOT claim takeover on a fingerprint or NXDOMAIN
+alone:**
+- **GitHub Pages:** `"There isn't a GitHub Pages site here"` *may* mean the repo was
+  deleted and the name is claimable. A plain `"404: Not Found"` / `"Page not found ·
+  GitHub Pages"` means the **repo still exists** — **not** a takeover. Same idea for
+  CloudFront: `"The request could not be satisfied"` with `X-Cache: Error from
+  cloudfront` is a candidate; a normal origin 404 is not.
+- A provider error page or a scanner hit is a *lead*. Takeover is only confirmed when
+  the resource is actually **registrable by you** (the bucket/app/page/project name is
+  free) — a non-claimable record is a dead end, not a finding.
+
+**Prove control safely:** register the resource and serve a **single benign marker**
+(your program handle + a timestamp) at the subdomain; screenshot it resolving on the
+in-scope host. Do **not** serve malicious content, set cookies, or collect any visitor
+data. If the parent domain's session cookies are scoped to the subdomain, note the
+cookie/ATO impact in the write-up rather than exercising it.
+
 ## 2. URL, JS & historical collection
 
 ```bash
@@ -86,6 +132,10 @@ desync/cache attacks later.
 | ASP.NET | ViewState deser | open redirect (ReturnUrl) |
 | Next.js | SSRF via Server Actions / `/_next/image` | open redirect |
 | GraphQL | introspection → mutation authz | IDOR via `node(id:)` |
+
+For the framework-specific exploitation that a Spring Boot / Laravel / Next.js /
+ASP.NET / SharePoint fingerprint unlocks (Actuator→heapdump, Ignition RCE,
+middleware/image bugs, ViewState/ToolShell), hand off to `web-framework-bugs`.
 
 ## 4. Build-artifact & source leakage (run early — often unlocks everything)
 

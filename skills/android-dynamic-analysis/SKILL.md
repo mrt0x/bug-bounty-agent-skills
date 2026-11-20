@@ -52,6 +52,17 @@ adb shell settings put global http_proxy <host-ip>:8080
 openssl x509 -inform PEM -subject_hash_old -in burp.pem | head -1   # → <hash>.0 filename
 adb push burp.pem /system/etc/security/cacerts/<hash>.0 && adb shell chmod 644 ...
 ```
+> **Version matters.** User-added CAs (Settings → install cert) are trusted by apps
+> only if the app opts in via `networkSecurityConfig` (`user` trust-anchor), which
+> target apps rarely do — so interception needs a *system* CA, which needs root.
+> On **Android ≤13** the system store is the writable `/system/etc/security/cacerts/`
+> above (remount `/system` rw, or Magisk). On **Android 14+** that path is no longer
+> authoritative: the system CA store moved to an updatable **APEX Conscrypt** module
+> served from a tmpfs-backed `/apex/com.android.conscrypt/cacerts` at runtime, so a
+> plain push to `/system/...` is ignored. Options there: a Magisk module that
+> overlays the APEX cacerts (e.g. a maintained "system CA" / cert-fixing module), or
+> just skip the CA entirely and use the Frida pinning/trust bypass in §3 to read the
+> traffic. Emulator images ≤ API 33 (non-Play "Google APIs") remain the simplest lab.
 If traffic still fails, the app pins — bypass it (§3). Once you see cleartext API
 calls, that's the backend surface → `api-discovery-testing`/`api-auth-authorization`.
 

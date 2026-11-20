@@ -82,9 +82,15 @@ CORS reflect-origin+credentials (full detail → web-client-side)
 SSRF via an argument that is a URL (source=, url=, webhook=) → web-server-side,
   incl. GraphQL arg SSRF (allTicks(source:"http://169.254.169.254/...") EXNESS H1)
 ```
-**Prototype pollution** in JSON merge (`{"__proto__":{"polluted":"x"}}`): find an
-object-merge endpoint, pollute a marker, then prove it reaches a *later* sink
-(don't stop at a 200) → RCE gadget in `web-server-side`. **OData** (`$filter/
+**Prototype pollution** in JSON merge (`{"__proto__":{"polluted":"x"}}`,
+`{"constructor":{"prototype":{"polluted":"x"}}}`): find an object-merge endpoint
+(profile/settings/import/webhook-config), pollute a harmless marker, then prove it
+reaches a *later* sink — don't stop at a 200. The sink decides impact and is owned
+here, not elsewhere: on Node a polluted gadget can reach `child_process` (e.g.
+spilling into spawn options via `shell`/`NODE_OPTIONS`/`execArgv`) for **RCE**, or
+flip an app default (`isAdmin`, response `status`, template options) for authz/DoS;
+in a browser the same bug becomes **DOM XSS** (owned by `web-client-side`). Escalate
+only through a sink you've actually observed. **OData** (`$filter/
 $orderby/$select/$expand`) behind SharePoint/Dynamics/SAP: `startswith()` blind
 boolean extraction, `$orderby` column disclosure, `$batch`/encoding WAF bypass,
 `$expand` navigation-property IDOR — these look un-SQL so keyword WAFs miss them.
@@ -141,6 +147,8 @@ require TLS + auth on every method.
 ## Handoffs
 
 - BOLA/BFLA, broken auth, mass assignment, API tokens → `api-auth-authorization`.
-- SSRF/prototype-pollution-RCE/OData→SQLi mechanism → `web-server-side`/`web-injection`.
+- SSRF mechanics → `web-server-side`; OData→SQLi mechanics → `web-injection`.
+  (Prototype pollution is owned here — see §5; its client-side DOM-XSS variant →
+  `web-client-side`.)
 - CORS/clickjacking → `web-client-side`. Host-level discovery → `recon`.
 - Verify-or-kill → `methodology`. Write-up → `reporting`.
