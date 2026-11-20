@@ -2,9 +2,10 @@
 
 ## Reporting a vulnerability
 
-This repository ships **methodology and documentation only** — it contains no
-executable code beyond the optional `install.sh` helper. There is no application
-to exploit. Still, two classes of problems are reportable:
+This repository ships **methodology and documentation only** — the only
+executable code is the optional `install.sh` helper and `scripts/validate.py`
+(a frontmatter/structure linter). There is no application to exploit. Still, two
+classes of problems are reportable:
 
 1. **Skills that accidentally leak something they shouldn't** — a hardcoded
    credential, a real target name, a live API key, or a placeholder that was

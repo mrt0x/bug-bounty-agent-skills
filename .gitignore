@@ -23,3 +23,6 @@ scratch/
 
 # If you install skills into this checkout they become copies, not sources
 .skills/
+# Python bytecode
+__pycache__/
+*.pyc

@@ -1,172 +1,140 @@
-# Agent Skills — Bug Bounty & Offensive Security Skill Library
+# Bug Bounty Agent Skills — WebApp · API · Android
 
-A library of **93 agent skills** for bug bounty hunting, external red-team
-operations, and offensive security research. Every skill is a single
-`SKILL.md` package written to the open
-[Agent Skills standard](https://agentskills.io/specification) — one file,
-**every AI coding agent**.
+A **compact, carefully engineered** library of **13 agent skills** for authorized
+bug-bounty and application security testing, focused on three domains and nothing
+else: **web applications, APIs, and Android apps**. Every skill is a single
+`SKILL.md` written to the open [Agent Skills standard](https://agentskills.io/specification) —
+one file, every AI coding agent.
 
-> **Authorization required.** This library is for **authorized security
-> testing only**. You may only use these skills against assets you own or
-> have explicit written permission to test. Unauthorized testing is illegal
-> in most jurisdictions and violates the terms of every bug bounty platform.
-> The skills are a methodology; the discipline is yours.
+> **Authorization required.** These skills are for **authorized security testing
+> only** — assets you own or have explicit written permission to test (a bug-bounty
+> program's scope, a signed engagement). Unauthorized testing is illegal in most
+> jurisdictions and breaks the rules of every bug-bounty platform. The skills are a
+> methodology; the discipline and the authorization are yours.
 
 ---
 
-## What makes this library different
+## Design principles
 
-- **Verify-or-kill triage discipline** — `triage-validation` gates every
-  finding through a 7-question check before you spend time writing a report.
-  Kills the weak candidates early so your N/A ratio stays low.
-- **A→B→C chain-building economics** — `hunt-*` skills ship as exploit
-  primitives plus explicit "chain to X" sections, so a CSRF becomes an ATO
-  and an SSRF becomes a cloud-metadata compromise.
-- **Per-class gate / verify / kill tables** — every vulnerability class has
-  concrete validation gates (e.g. "OOB callback or it didn't happen" for
-  blind SSRF) so you stop hunting after proof, not after suspicion.
-- **Modern classes, not 2015-era checklists** — agentic AI security
-  (OWASP ASI01–ASI10), CI/CD & GitHub Actions abuse, HTTP/2 single-packet
-  races, protocol-version shadow APIs.
-- **Operator field notes** — hard-won lessons from real authorized
-  engagements, packaged as "what broke on a live target and why" nuggets.
-- **An orchestrator, not a pile** — `bb-methodology` + the `bb-*` family
-  form an end-to-end campaign workflow: recon → enrichment → dispatch →
-  verification → reporting, mirroring a multi-agent bug-bounty operating
-  system.
+This is a deliberate rebuild around **quality over quantity**. It replaces an
+earlier 90-plus-skill library that had heavy overlap, inconsistent quality, and
+scope far beyond its name.
+
+- **Three domains, on purpose.** WebApp, API, Android. Cloud/infra, iOS, OSINT,
+  Web3, and LLM-specific skills were removed so what remains is deep and
+  maintainable.
+- **Grouped by testing mental-model, not one-skill-per-CVE.** Related classes that
+  share a setup and workflow live together, so you load less to do more.
+- **A shared core, referenced not repeated.** `methodology`, `recon`, and
+  `reporting` hold the discipline every domain reuses (scope/authz gating, the
+  two-account test method, verify-or-kill gates, evidence hygiene). The domain
+  skills point at the core instead of restating it — minimal duplication.
+- **Evidence-based, low false-positive.** Every class carries explicit validation
+  gates ("what counts as proof"), false-positive traps, and remediation — not
+  payload dumps.
+- **Clear activation triggers.** Each skill's `description` says exactly when to
+  use it and when not, and names the skill that owns adjacent territory.
+
+---
+
+## The 13 skills
+
+### Core (shared by every domain)
+| Skill | What it owns |
+|---|---|
+| `methodology` | Scope/authz gate, ownership & soft-404 triage, hypothesis-driven coverage, the 7-Question verify-or-kill gate, false-positive elimination (layer-ordering trap, marker discipline, body-diff, cross-validation), pre-severity gate, data-minimization, blocker decision trees, retraction discipline |
+| `recon` | Attack-surface mapping: passive-first subdomain enum, source-leak discovery (maps/.git/.env/swagger), SPA→API route extraction, shadow-API diffing, param discovery, stack→bug-class map |
+| `reporting` | Impact-first report templates (H1/Bugcrowd/Intigriti/YWH), CVSS 3.1/4.0, downgrade counters, evidence capture & redaction, pre-submit checklist |
+
+### Web application
+| Skill | Classes |
+|---|---|
+| `web-auth-access-control` | AuthN, sessions, MFA, password reset, JWT crypto, OAuth/OIDC, SAML/SSO, IDOR & broken access control, ATO chains |
+| `web-injection` | SQLi, NoSQLi, LDAP/XPath, command injection, SSTI, XXE (input→interpreter) |
+| `web-server-side` | SSRF (+ cloud-metadata), LFI/traversal, deserialization, file-upload→RCE, HTTP request smuggling, cache poisoning, host-header |
+| `web-client-side` | XSS (reflected/stored/DOM), HTML injection, DOM clobbering/postMessage, CSRF, CORS, clickjacking, open redirect, WebSocket/CSWSH |
+| `web-business-logic` | Price/numeric abuse, workflow & state confusion, coupon/credit abuse, race conditions (HTTP/2 single-packet) |
+
+### API
+| Skill | Classes |
+|---|---|
+| `api-discovery-testing` | REST/GraphQL/gRPC discovery, OpenAPI/Swagger mining, shadow/versioned APIs, excessive data exposure, rate-limit/resource abuse, misconfig, SSRF-via-arg, protocol mechanics |
+| `api-auth-authorization` | BOLA (object-level), BFLA (function-level), broken API auth, mass assignment, sensitive-flow abuse, server-side parameter pollution |
+
+### Android
+| Skill | Classes |
+|---|---|
+| `android-static-analysis` | APK acquisition, MobSF, jadx/apktool, manifest review, hardcoded secrets/endpoints, Firebase, pinning config, crypto/storage indicators |
+| `android-dynamic-analysis` | Frida/Objection, TLS interception, cert-pinning & root-detection bypass, runtime hooking, insecure-storage proof, MobSF dynamic |
+| `android-components-network` | Exported components, deep links & App Links, intent injection/redirection, WebView, content providers, Android→API chaining |
+
+A typical flow: **`methodology` → `recon` → one or more domain skills → `reporting`.**
 
 ---
 
 ## Install — one `SKILL.md`, every agent
 
-### Quick start (recommended)
-
 ```bash
 git clone https://github.com/murrtada/bug-bounty-agent-skills.git
 cd bug-bounty-agent-skills
-./install.sh          # auto-detects your installed agents and copies skills in
+./install.sh            # auto-detects installed agents and copies the skills in
 ```
 
-### Per-platform paths
+Skills live **flat** under `skills/<name>/SKILL.md`, which every agent discovers.
 
-| Platform | Global (all projects) | Per-project | Notes |
-|---|---|---|---|
-| **opencode** | `~/.config/opencode/skills/` | `.opencode/skills/` | also reads `~/.claude/skills`, `~/.agents/skills` |
-| **Claude Code** | `~/.claude/skills/` | `.claude/skills/` | native; also via plugin marketplaces |
-| **Gemini CLI** | `~/.gemini/skills/` | `.gemini/skills/` | also `~/.agents/skills`; `gemini skills install` works |
-| **GitHub Copilot** (VS Code / CLI) | `~/.config/github-copilot/skills/` | `.github/skills/` | needs Copilot agent mode; reads `~/.claude/skills` too |
-| **Codex CLI** | `~/.codex/skills/` | `.codex/skills/` | `CODEX_HOME/skills` |
-| **Cursor** | `~/.cursor/skills/` | `.cursor/skills/` | skips your `~/.cursor/skills` when a project one exists |
-| **Universal** | `~/.agents/skills/` | `.agents/skills/` | interop alias honored by most agents |
+| Agent | Global skills dir |
+|---|---|
+| Claude Code | `~/.claude/skills/` |
+| opencode | `~/.config/opencode/skills/` |
+| Gemini CLI | `~/.gemini/skills/` |
+| GitHub Copilot | `~/.config/github-copilot/skills/` |
+| Codex CLI | `~/.codex/skills/` |
+| Cursor | `~/.cursor/skills/` |
+| Universal | `~/.agents/skills/` |
 
 Manual install for a single agent:
-
 ```bash
 cp -r skills/* ~/.claude/skills/            # Claude Code (global)
 cp -r skills/* ~/.config/opencode/skills/   # opencode (global)
-cp -r skills/* ~/.gemini/skills/            # Gemini CLI (global)
-cp -r skills/* .github/skills/              # GitHub Copilot (this project)
-cp -r skills/* ~/.codex/skills/             # Codex CLI (global)
 ```
 
-Or use the cross-agent **Skills CLI**:
+Start a new session after installing. Only a skill's `name` + `description` occupy
+context until your request matches it — installing all 13 costs almost nothing
+until one activates. Hint explicitly by name when you want to, e.g. "use the
+`web-auth-access-control` skill."
+
+---
+
+## Validation
 
 ```bash
-npx skills add murrtada/bug-bounty-agent-skills -a claude-code      # also: -a opencode -a gemini -a codex -a copilot -a cursor
+python3 scripts/validate.py skills
 ```
-
-Start a new session after installing. Skills activate automatically when your
-request matches their `description`. You can hint explicitly by name, e.g.
-"use the `hunt-ssrf` skill".
-
-> The format is identical across agents — only the target directory differs.
-> Write once, copy to each agent, done. See
-> [agentskills.io](https://agentskills.io) for the standard.
+Checks every skill for valid frontmatter, `name`↔directory match, kebab-case names,
+description length (≤1024 chars) and a trigger clause, dead cross-references, and
+the doubled-delimiter artifact. The same check runs in CI on every push/PR
+(`.github/workflows/validate.yml`).
 
 ---
 
-## Library map
+## Scope — what's intentionally *not* here
 
-### Orchestration & methodology
-`bb-methodology` · `bb-recon` · `bb-local-toolkit` · `bug-bounty` · `recon-scope-triage`
-
-### Client-side / web
-`bb-web` · `hunt-xss` · `hunt-dom` · `hunt-html-injection` · `hunt-csrf` ·
-`hunt-cors` · `hunt-clickjacking` · `hunt-open-redirect` · `hunt-websocket` ·
-`hunt-cache-poison` · `hunt-http-smuggling` · `hunt-host-header`
-
-### Injection & code execution
-`bb-injection` · `hunt-sqli` · `hunt-nosqli` · `hunt-ldap` · `hunt-ssti` ·
-`hunt-deserialization` · `hunt-xxe` · `hunt-lfi` · `hunt-rce`
-
-### Server-side request & file bugs
-`hunt-ssrf` · `hunt-file-upload` · `hunt-exceptional-conditions` · `hunt-misc`
-
-### Auth, accounts & sessions
-`bb-authz` · `hunt-idor` · `hunt-ato` · `hunt-auth-bypass` · `hunt-forgot-password` ·
-`hunt-mfa-bypass` · `hunt-brute-force` · `hunt-captcha-bypass` · `hunt-session` ·
-`hunt-jwt-crypto` · `hunt-oauth` · `hunt-saml` · `hunt-ntlm-info`
-
-### APIs & modern surfaces
-`bb-api` · `hunt-api-misconfig` · `hunt-graphql` · `hunt-grpc` · `hunt-spa-api` ·
-`hunt-source-leak` · `hunt-shadow-api` · `hunt-nextjs` · `hunt-nodejs` ·
-`hunt-laravel` · `hunt-aspnet` · `hunt-springboot` · `hunt-sharepoint`
-
-### Cloud, infra, CI/CD & mobile
-`bb-cloud` · `hunt-cloud-misconfig` · `cloud-iam-deep` · `hunt-k8s` · `hunt-cicd` ·
-`supply-chain-attack-recon` · `vmware-vcenter-attack` · `enterprise-vpn-attack` ·
-`m365-entra-attack` · `okta-attack` · `apk-redteam-pipeline` · `ios-redteam-pipeline`
-
-### AI / LLM security
-`bb-ai` · `hunt-llm-ai` · `hunt-rag-vector`
-
-### Business logic & logic bugs
-`bb-logic` · `hunt-business-logic` · `hunt-race-condition`
-
-### Offensive OSINT & recon
-`offensive-osint` · `osint-methodology` · `web2-recon` · `hunt-subdomain` ·
-`hunt-tls-network`
-
-### Reporting, triage & red-team operations
-`bb-report` · `bb-verify` · `bb-handoff` · `report-writing` ·
-`triage-validation` · `evidence-hygiene` · `bugcrowd-reporting` ·
-`redteam-mindset` · `redteam-report-template` · `mid-engagement-ir-detection` ·
-`hunt-dispatch`
-
-### Payloads, arsenal & web3
-`security-arsenal`
-
-### Web3 & token security
-`meme-coin-audit` · `web3-audit`
-
-> The consolidated end-to-end workflow lives in **`bug-bounty`** — start there
-> if you want the full campaign loop, or in **`bb-methodology`** for the
-> standalone 5-phase hunting framework.
+To keep the library deep and maintainable, these are out of scope: cloud/infra and
+Kubernetes, enterprise/IdP (Entra/Okta/VPN/vCenter) attack chains, iOS, OSINT
+tradecraft, Web3/smart-contract auditing, and LLM/AI-specific testing. If you need
+those, they belong in a different, dedicated library.
 
 ---
 
-## Usage notes
+## License & attribution
 
-- Skills are **on-demand expertise**: only a skill's `name` + `description`
-  occupy context until it is triggered. Installing all 93 costs almost no
-  context until you actually use one.
-- The `bb-*` family models a multi-agent operating system (ScopeGuard,
-  Router, Analyzers, Verifier, Reporter). Standalone hunters can ignore the
-  OPS plumbing and use the `hunt-*` skills directly.
-- Every skill was battle-tested against the classes it documents; validation
-  gates mark what counts as *proof* versus *suspicion*.
+MIT — see [LICENSE](LICENSE). This project traces its lineage to
+[Agentic-Bug-Hunter](https://github.com/Awarexone/Agentic-Bug-Hunter) (MIT) by
+Awarexone, which remains the credited origin of the original bug-bounty workflow.
+The current library is a ground-up rebuild: re-scoped to three domains,
+consolidated to 13 skills, and substantially rewritten.
 
----
+## Security & terms
 
-## License
-
-MIT. This repository is a derivative of
-[**Agentic-Bug-Hunter**](https://github.com/Awarexone/Agentic-Bug-Hunter)
-(MIT) by Awarexone — see [LICENSE](LICENSE). The skill methodology content is
-extended, reorganized, and rewritten into the standalone Agent Skills format;
-upstream remains the credited origin of the bug-bounty workflow lineage.
-
-## Security
-
-Found a problem in a skill, or think a skill leaks something it shouldn't?
-See [SECURITY.md](SECURITY.md).
+Found a skill that leaks something it shouldn't, or teaches something
+irresponsible? See [SECURITY.md](SECURITY.md). Usage terms: [TERMS.md](TERMS.md).
