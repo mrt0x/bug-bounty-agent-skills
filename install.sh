@@ -92,6 +92,8 @@ install_for_agent() {
         fi
         ln -sfn "${skill_dir%/}" "$dest/$name"
       else
+        # Left over from --link: remove the link (not its target), then copy.
+        if [[ -L "$dest/$name" ]]; then rm "$dest/$name"; fi
         mkdir -p "$dest/$name"
         cp "$skill_dir/SKILL.md" "$dest/$name/SKILL.md"
       fi

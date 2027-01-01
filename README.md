@@ -82,8 +82,18 @@ target or program folder**, so the skills are not tied to one target.
 ```bash
 git clone https://github.com/mrt0x/bug-bounty-agent-skills.git ~/bug-bounty-agent-skills
 cd ~/bug-bounty-agent-skills
-./install.sh --link     # symlinks the skills into every installed agent: edits here go live at once
-./install.sh            # or copy instead (re-run after every edit)
+```
+
+Then pick **one** of these. Both install into every agent found on your machine.
+
+**Link** (recommended): edits and `git pull` go live at once.
+```bash
+./install.sh --link
+```
+
+**Copy**: run it again after every update.
+```bash
+./install.sh
 ```
 
 For Claude Code the skills go to `~/.claude/skills`, which is user-wide, so they apply to every
