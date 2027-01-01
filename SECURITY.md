@@ -17,11 +17,9 @@ classes of problems are reportable:
    will be fixed or removed.
 
 Please **do not open a public issue** with the sensitive content in it. Report
-privately instead:
-
-- Open a private vulnerability report on GitHub (Security tab → "Report a
-  vulnerability"), or
-- Email the maintainer at `hello@vulnhack.com` (PGP available on request).
+privately instead: open a
+[private vulnerability report](https://github.com/mrt0x/bug-bounty-agent-skills/security/advisories/new)
+on GitHub (Security tab → "Report a vulnerability").
 
 Include the file path, the offending snippet (or enough to locate it), and why
 you believe it should change. Reports are acknowledged within 48 hours.

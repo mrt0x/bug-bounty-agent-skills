@@ -42,4 +42,4 @@ authorization disclaimer.
 
 ## 5. Contact
 
-Questions about these terms: `hello@vulnhack.com`.
+Questions about these terms: open a [GitHub issue](https://github.com/mrt0x/bug-bounty-agent-skills/issues).
