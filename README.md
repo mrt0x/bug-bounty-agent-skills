@@ -1,6 +1,6 @@
 # Bug Bounty Agent Skills — WebApp · API · Android
 
-A **compact, carefully engineered** library of **13 agent skills** for authorized
+A **compact, carefully engineered** library of **15 agent skills** for authorized
 bug-bounty and application security testing, focused on three domains and nothing
 else: **web applications, APIs, and Android apps**. Every skill is a single
 `SKILL.md` written to the open [Agent Skills standard](https://agentskills.io/specification) —
@@ -37,7 +37,7 @@ scope far beyond its name.
 
 ---
 
-## The 13 skills
+## The 15 skills
 
 ### Core (shared by every domain)
 | Skill | What it owns |
@@ -50,10 +50,12 @@ scope far beyond its name.
 | Skill | Classes |
 |---|---|
 | `web-auth-access-control` | AuthN, sessions, MFA, password reset, JWT crypto, OAuth/OIDC, SAML/SSO, IDOR & broken access control, ATO chains |
-| `web-injection` | SQLi, NoSQLi, LDAP/XPath, command injection, SSTI, XXE (input→interpreter) |
-| `web-server-side` | SSRF (+ cloud-metadata), LFI/traversal, deserialization, file-upload→RCE, HTTP request smuggling, cache poisoning, host-header |
+| `web-injection` | SQLi, NoSQLi, LDAP/XPath, command and argument injection, SSTI, XXE (input→interpreter) |
+| `web-server-side` | SSRF (+ cloud-metadata), LFI/traversal, deserialization, file-upload→RCE, file processors, CRLF/header injection, HTTP request smuggling, host-header, foothold→RCE map |
+| `web-cache` | Web cache deception, cache poisoning, cache-key flaws, Next.js cache bugs, safe two-account proof |
 | `web-client-side` | XSS (reflected/stored/DOM), HTML injection, DOM clobbering/postMessage, CSRF, CORS, clickjacking, open redirect, WebSocket/CSWSH |
 | `web-business-logic` | Price/numeric abuse, workflow & state confusion, coupon/credit abuse, race conditions (HTTP/2 single-packet) |
+| `web-framework-bugs` | Framework-specific, version-gated surfaces after fingerprinting: Spring Boot (Actuator, H2, Spring4Shell), Laravel (Ignition, Telescope, APP_KEY), Next.js (React2Shell and the 2026 RCEs, middleware bypass, `/_next/image`, Server Actions), ASP.NET/IIS (ViewState, machineKey, SharePoint ToolShell) |
 
 ### API
 | Skill | Classes |
@@ -74,11 +76,19 @@ A typical flow: **`methodology` → `recon` → one or more domain skills → `r
 
 ## Install — one `SKILL.md`, every agent
 
+Keep the clone in your home folder (for example `~/bug-bounty-agent-skills`), **not inside a
+target or program folder**, so the skills are not tied to one target.
+
 ```bash
-git clone https://github.com/murrtada/bug-bounty-agent-skills.git
-cd bug-bounty-agent-skills
-./install.sh            # auto-detects installed agents and copies the skills in
+git clone https://github.com/mrt0x/bug-bounty-agent-skills.git ~/bug-bounty-agent-skills
+cd ~/bug-bounty-agent-skills
+./install.sh --link     # symlinks the skills into every installed agent: edits here go live at once
+./install.sh            # or copy instead (re-run after every edit)
 ```
+
+For Claude Code the skills go to `~/.claude/skills`, which is user-wide, so they apply to every
+project and target. An existing real folder with the same name is moved to
+`~/.claude/skills-backup` (outside `skills/`, so it is never loaded twice).
 
 Skills live **flat** under `skills/<name>/SKILL.md`, which every agent discovers.
 
@@ -99,7 +109,7 @@ cp -r skills/* ~/.config/opencode/skills/   # opencode (global)
 ```
 
 Start a new session after installing. Only a skill's `name` + `description` occupy
-context until your request matches it — installing all 13 costs almost nothing
+context until your request matches it — installing all 15 costs little (descriptions are ~450 characters each)
 until one activates. Hint explicitly by name when you want to, e.g. "use the
 `web-auth-access-control` skill."
 
@@ -132,7 +142,7 @@ MIT — see [LICENSE](LICENSE). This project traces its lineage to
 [Agentic-Bug-Hunter](https://github.com/Awarexone/Agentic-Bug-Hunter) (MIT) by
 Awarexone, which remains the credited origin of the original bug-bounty workflow.
 The current library is a ground-up rebuild: re-scoped to three domains,
-consolidated to 13 skills, and substantially rewritten.
+consolidated to 15 skills, and substantially rewritten.
 
 ## Security & terms
 

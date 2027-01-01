@@ -1,20 +1,12 @@
 ---
 name: android-dynamic-analysis
 description: >-
-  Test an Android app at runtime on a rooted device or emulator — the dynamic
-  half of mobile testing. Covers setting up Frida and Objection (frida-server,
-  patched apps for non-rooted devices), intercepting TLS through Burp/mitmproxy
-  (system-CA install), bypassing certificate pinning (Objection one-liner,
-  universal Frida hooks for OkHttp/TrustManager/native pinning), bypassing root-
-  and emulator-detection, runtime method hooking to dump tokens/keys/arguments,
-  reading insecure local storage as it actually persists (SharedPreferences,
-  unencrypted SQLite, external storage, Keystore, logcat, clipboard, backups),
-  and MobSF dynamic analysis. Use once static analysis says to run the app — to
-  prove a secret persists in cleartext, defeat pinning to see/modify API
-  traffic, or confirm a client-side control (root/pinning) is bypassable.
-  Acquisition and decompilation are owned by `android-static-analysis`; exported
-  components, deep links, WebView, and providers by `android-components-
-  network`. Follows `methodology`.
+  Test an Android app at runtime on a rooted device or emulator: Frida/Objection
+  setup, TLS interception through Burp, certificate-pinning and root-detection
+  bypass, runtime hooking to dump tokens and keys, and proving insecure local
+  storage. Use once static analysis says to run the app, to see and modify API
+  traffic, or to prove a secret persists in cleartext. Decompilation is in `android-
+  static-analysis`; components and deep links are in `android-components-network`.
 ---
 
 # Android Dynamic Analysis

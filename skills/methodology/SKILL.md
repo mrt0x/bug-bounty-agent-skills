@@ -1,19 +1,12 @@
 ---
 name: methodology
 description: >-
-  Core testing discipline shared by every web, API, and Android skill in this
-  library — load it FIRST on any target and again whenever you are stuck or
-  unsure what to test next. Covers scope & authorization gating, asset-ownership
-  triage (namespace-collision and soft-404 false positives), hypothesis-driven
-  coverage, the 7-Question verify-or-kill gate, false-positive elimination (the
-  layer-ordering trap, marker discipline, body-diff rule, two-technique
-  cross-validation), the pre-severity gate, blocker decision trees
-  (WAF / rate-limit / CAPTCHA), the data-minimization boundary, and retraction
-  discipline. Use at the start of every engagement, before validating any
-  finding, and before labelling anything High or Critical. The web-*, api-*, and
-  android-* skills reference this skill instead of restating it. Not a payload or
-  tool reference — those live in the per-class skills; this is the operating
-  discipline around them.
+  Core testing discipline for every web, API and Android test — load it FIRST on any
+  target and whenever you are stuck. Covers the scope/authorization gate, asset-
+  ownership and soft-404 triage, hypothesis-driven coverage, the 7-question verify-
+  or-kill gate, false-positive elimination, the pre-severity gate, blocker handling,
+  data minimization and retractions. Use at the start of every engagement, before
+  validating a finding, and before labelling anything High or Critical.
 ---
 
 # Methodology — Authorized-Testing Operating Discipline
@@ -100,33 +93,80 @@ Two axes, kept separate:
   have required auth = complete proof. 3,000 = the same finding plus a liability
   you created. See Part 6.
 
-"Stop at PoC" means stop *escalating that one class*, not stop *testing*. Move to
-the next class.
+"Stop at PoC" means stop *taking more data*, not stop *testing* and not stop at the
+first primitive. Finish the chain to its real impact on your own accounts and test
+objects (Part 5 asks for the full chain), then move to the next class. The program's
+rules and every "ask first" limit in the class skills still apply.
 
 ---
 
 ## Part 3 — The 7-Question verify-or-kill gate
 
-Run **in order** before writing up any finding. One wrong answer = kill this
-finding and move to the next test class (it does not mean stop the engagement).
+Run **in order** before writing up any finding. One wrong answer = do not write it
+up, and move to the next test class (it does not mean stop the engagement). The
+question it failed decides what happens to the lead:
+
+- **3 or 4 → kill it.**
+- **2 → kill it**, or park it if the class is only excluded on its own.
+- **1, 5 or 7 → park it** in `leads.md` (rules below the list).
+- **6 → downgrade it.**
 
 1. **Can an attacker use this right now, step by step?** Write step 2 as a real,
-   copy-paste HTTP request. If you cannot → kill it.
+   copy-paste HTTP request. If you cannot → park it.
 2. **Is the impact on the program's accepted-impact list?** If it maps to a
-   listed exclusion → kill it.
+   listed exclusion → kill it. Exception: a class that is only excluded as a
+   standalone report (open redirect, self-XSS) → park it. If the program forbids
+   *testing* it (DoS, social engineering) → always kill it.
 3. **Is the root cause in an in-scope asset?** Not a third-party SaaS the company
    merely uses. If out of scope → kill it.
 4. **Does it need privileged access an attacker can't realistically get?**
-   "Admin can do X" is centralization-by-design, not a bug, on ~99% of programs.
+   "Admin can do X" is trusted-role-by-design, not a bug, on nearly every program
+   → kill it. But a limited or custom role that gains a right it was not given can be
+   a real bug: run the "by design" check in `api-auth-authorization` §3b first.
 5. **Is it already known / documented / accepted behavior?** Search disclosed
-   reports, changelogs, API docs. If acknowledged → kill it.
+   reports, changelogs, API docs. If acknowledged → park it.
 6. **Can you prove impact beyond "technically possible"?** Show the victim's data
    returned, the internal service's response, the exfil callback — not a 200
    status or `alert(1)`. If only technically-possible → downgrade, don't kill.
 7. **Is it a known-invalid class with no chain?** (missing headers, SPF/DKIM
    alone, self-XSS, logout CSRF, open redirect alone, CORS `*` without a
-   credentialed-read PoC, SSRF DNS-ping only, etc.) → kill it, or build the chain
+   credentialed-read PoC, SSRF DNS-ping only, etc.) → park it, or build the chain
    first.
+
+### Parked leads (`leads.md`)
+
+A parked lead is not reportable today, but it can be one link of a chain later.
+
+**Before you park:** answer question 3, even if the lead already failed question 1.
+Only a root cause in an in-scope asset is parked. A proven false positive (Part 4) is
+not a lead: drop it.
+
+**Where:** `leads.md` in the target's own notes folder, never in the skills repo. Mask
+tokens, cookies and other people's data in the evidence (Part 6 applies here too).
+
+```markdown
+## L1: open redirect in /login?next=
+- Status: parked
+- Asset: app.target.tld (in scope: <line from the scope page>), found YYYY-MM-DD
+- Failed: Q7, known-invalid class with no chain
+- Evidence: the request + the response line that proves it, or the path of the saved file
+- Gives an attacker: sends a victim from the real domain to any host
+- Missing: an OAuth client whose redirect_uri accepts this URL
+```
+For a question 5 lead, also link the report or docs page that already covers it.
+
+**Re-check `leads.md` every time you find something new** (a bug, endpoint, role, leaked
+value, or another lead). Read each `Missing` line: does the new thing supply it? If yes,
+build the chain and run the **whole gate again on the chain**, with every link in scope
+(judge question 2 on the chain's final impact, not on the single link).
+Then set the status to `chained` (name the finding) or `closed` (give the reason). Keep
+the entry; do not delete it.
+
+**Parking is a note, not permission.** Part 0, Part 6 and the program's rules still
+decide what you may test.
+
+**In the final summary, list every parked lead**: ID, one line, what is missing. Keep
+them apart from the findings and give them no severity. If there are none, say so.
 
 ---
 
@@ -168,7 +208,24 @@ Confirm every "vulnerable" verdict with a second independent technique:
 
 **Blind = OOB or it didn't happen.** For any blind class (blind SSRF, blind XXE,
 blind SQLi, blind RCE), an out-of-band callback or extracted data is the proof.
-A DNS ping with no internal data returned is not a reportable finding.
+A DNS ping with no internal data returned is not a reportable finding. An HTTP hit
+on your own collaborator is not enough either (webhooks and link previews do that by
+design): show reach to an internal host, localhost service or metadata endpoint.
+
+**Class traps triagers close on sight** (kill or downgrade before writing):
+
+| Looks like | Actually | What it needs to count |
+|---|---|---|
+| Client key in JS/APK (Maps browser key, Firebase `apiKey`, Stripe `pk_`, Sentry DSN, reCAPTCHA site key, analytics token) | Designed to be public | A proven unintended capability (unrestricted billable key, open Firebase rules — then the open rules are the finding). Any other secret: show it is live with one safe call and what it unlocks |
+| `/admin` route loads | SPA shell served to everyone | A protected API returning real data or a privileged action succeeding |
+| Reflected `Origin` + `ACAC: true` | Nothing, if auth is a bearer header or the data is public | Cookie-session endpoint + PoC page that reads the victim's data |
+| `{{7*7}}` → `49` in Angular/Vue | CSTI = XSS, not server RCE | JS execution on the target origin |
+| File read via `../` | Disclosure, not RCE | Include-and-execute output (log/session poisoning, wrapper chain) before claiming RCE |
+| CSRF with a perfect PoC | Severity = value of the forced action | Sensitive action (email/password change, transfer, privilege, deletion); cart/display-name CSRF is Low |
+| XSS "session theft" | Blocked if the cookie is `HttpOnly` | A real takeover path, or claim only what JS can do |
+| Race: several `200`s | Not a race | Persisted broken invariant (final balance/ledger/redemption count) + win rate over N attempts |
+
+Never "prove" XXE with entity expansion (billion laughs) — that is DoS; use a file read or OOB.
 
 ---
 

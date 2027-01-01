@@ -1,20 +1,13 @@
 ---
 name: android-static-analysis
 description: >-
-  Statically analyze an Android app (APK/AAB/XAPK) — acquisition, decompilation,
-  and everything findable without running it. Covers getting the APK
-  (apkpure/apkmirror/apkeep, split-APK/XAPK handling), an automated MobSF static
-  scan, decompiling with jadx (DEX->Java) and apktool (resources + smali +
-  decoded AndroidManifest), manifest review (exported components, dangerous
-  permissions, debuggable, allowBackup, minSdkVersion, usesCleartextTraffic,
-  networkSecurityConfig), hardcoded-secret and endpoint grep (API keys, JWTs,
-  Firebase/google-services.json, internal URLs, cloud creds), certificate-
-  pinning configuration review, cryptography misuse (hardcoded keys/IVs, ECB,
-  weak PRNG), and insecure-local-storage indicators in code. Use when a mobile
-  app / APK is in scope, a package id or Play/.apk URL surfaces, or recon
-  mentions an Android app. Runtime testing is owned by `android-dynamic-
-  analysis`; exported-component, deep-link, WebView, and provider exploitation
-  by `android-components-network`. Follows `methodology`.
+  Statically analyze an Android app (APK/AAB/XAPK): acquisition, MobSF scan,
+  jadx/apktool decompilation, manifest review (exported components, debuggable,
+  backup, cleartext), hardcoded secrets and endpoints, Firebase misconfig, pinning
+  config, crypto misuse and storage indicators. Use when a mobile app or package id
+  is in scope or recon mentions an Android app. Runtime testing is in `android-
+  dynamic-analysis`; components, deep links and WebView are in `android-components-
+  network`.
 ---
 
 # Android Static Analysis
@@ -65,8 +58,25 @@ apktool d app.apk -o out_apktool/  # smali + DECODED AndroidManifest.xml + res/
 find extracted -name 'classes*.dex' -exec strings -n8 {} \; > strings.txt
 ```
 jadx for reading logic; apktool when you need the decoded binary manifest or to
-rebuild/patch (e.g. for `android-dynamic-analysis`). React Native → read
-`assets/index.android.bundle`; Flutter → `libapp.so` (harder, use blutter).
+rebuild/patch (e.g. for `android-dynamic-analysis`). Flutter → `libapp.so` (harder,
+use blutter).
+
+### React Native: the logic is in the JS bundle, not in the DEX
+
+`libhermes.so` in `lib/` or `assets/index.android.bundle` = React Native. Newer builds
+ship Hermes bytecode, so decompile it first, then grep. Never read it top to bottom.
+
+```bash
+pipx install hermes-dec
+file assets/index.android.bundle                        # Hermes bytecode, or plain JS?
+hbc-decompiler assets/index.android.bundle bundle.js
+grep -nE 'getInitialURL|addEventListener.{0,40}url|onMessage|postMessage' bundle.js
+grep -nE 'originWhitelist|onShouldStartLoadWithRequest|injectedJavaScript' bundle.js
+grep -nE 'DocumentDirectoryPath|writeFile|readFile|openURL|AsyncStorage' bundle.js
+```
+From each hit, follow the calls both ways: where does the value come from (deep link,
+page message), and where does it end (file, token, request)? A link → WebView → message
+handler path goes to `android-components-network` §5.
 
 ## 4. Manifest review (`AndroidManifest.xml`)
 

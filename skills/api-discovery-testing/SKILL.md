@@ -1,20 +1,13 @@
 ---
 name: api-discovery-testing
 description: >-
-  Enumerate and test an API's surface and protocol behavior (the non-authz half
-  of the OWASP API Top 10). Covers discovering REST/GraphQL/gRPC endpoints;
-  pulling and abusing OpenAPI/Swagger specs (spec->endpoints, spec->fields,
-  Swagger-UI configUrl/XSS); shadow/zombie/versioned & undocumented APIs (API9)
-  with behavioral diffing of old vs current; excessive data exposure (API3);
-  resource & rate-limit flaws (API4 — batching/alias amplification, pagination
-  cost, Rapid Reset); security misconfiguration (API8 — verbose errors, verb
-  tampering, CORS); SSRF via API arguments (API7); unsafe consumption of third-
-  party APIs (API10); GraphQL protocol mechanics (introspection, field-
-  suggestion bypass, depth/cost, batching); and gRPC (reflection, transcoding).
-  Use when a target exposes REST/GraphQL/gRPC endpoints, an API
-  spec, versioned paths, or a mobile/SPA backend. Object/function-level
-  authorization (BOLA/BFLA), broken API auth, and mass assignment are owned by
-  `api-auth-authorization`. Follows `methodology`.
+  Enumerate and test an API's surface and protocol behavior: REST/GraphQL/gRPC
+  discovery, OpenAPI/Swagger mining (including Swagger-UI configUrl), shadow and
+  versioned APIs, excessive data exposure, rate-limit and resource abuse, API
+  misconfiguration, prototype pollution, GraphQL introspection/batching and gRPC
+  reflection. Use when a target exposes an API, a spec, versioned paths or a
+  mobile/SPA backend. BOLA/BFLA, broken auth and mass assignment are in `api-auth-
+  authorization`.
 ---
 
 # API Discovery & Testing
@@ -37,9 +30,13 @@ test protocol behavior. Run `methodology` first; `recon` owns host-level discove
   jq '.paths|keys' swagger.json          # endpoint list → feed to kiterunner/ffuf
   jq '.components.schemas' swagger.json   # model fields → mass-assignment candidates (api-auth)
   ```
-  **Swagger-UI** itself is attack surface: `?configUrl=`/`?url=` spec injection
-  (HackerOne DoD 2025), and bundled-DOMPurify DOM-XSS on old versions
-  (CVE-2018-25031). Test both parameters on every Swagger-UI hit.
+  **Swagger-UI** itself is attack surface: `?configUrl=` / `?url=` let an attacker
+  supply the config/spec, so the page renders attacker-chosen content on the
+  target's origin (spoofed API docs, injected HTML such as a fake login form;
+  `?url=` spoofing is CVE-2018-25031, fixed in Swagger UI 4.1.3). Script execution
+  needs more (an old build with a bypassable bundled sanitizer) — **prove it in a
+  browser, don't infer it from the version.** Test both parameters on every
+  Swagger-UI hit, including a `data:` URI config.
 - **From JS/SPA bundles & mobile APKs** — extract hosts and routes (→ `recon`
   SPA→API play; mobile backends → `android-components-network`).
 - **GraphQL / gRPC** — see protocol sections below.
@@ -67,8 +64,8 @@ see.
 
 - No/weak rate limiting enabling OTP/reset/credential brute (impact → `api-auth-authorization`).
 - **Batching/alias amplification** (GraphQL §6), array-body batch endpoints, and
-  pagination/cost abuse (`first: 100000`, negative `first` refilling a cost
-  bucket — Shopify H1 #481518).
+  pagination/cost abuse (`first: 100000`; a negative `first` can *refill* a
+  cost-limit bucket instead of spending it).
 - DoS vectors: deeply nested queries, `$batch` multipart (OData), HTTP/2 Rapid
   Reset (CVE-2023-44487) on gRPC/h2 — report with care, never actually DoS prod.
 
@@ -80,7 +77,7 @@ Duplicate/array params: ?id=1&id=2 (first-vs-last wins), id[]=1&id[]=2
 Verbose errors leaking stack/ORM/paths (feed malformed JSON, wrong types)
 CORS reflect-origin+credentials (full detail → web-client-side)
 SSRF via an argument that is a URL (source=, url=, webhook=) → web-server-side,
-  incl. GraphQL arg SSRF (allTicks(source:"http://169.254.169.254/...") EXNESS H1)
+  incl. GraphQL arg SSRF (e.g. a `source:"http://169.254.169.254/..."` argument)
 ```
 **Prototype pollution** in JSON merge (`{"__proto__":{"polluted":"x"}}`,
 `{"constructor":{"prototype":{"polluted":"x"}}}`): find an object-merge endpoint

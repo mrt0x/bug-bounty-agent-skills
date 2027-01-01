@@ -1,17 +1,12 @@
 ---
 name: recon
 description: >-
-  Attack-surface discovery for web apps, APIs, and mobile backends — turn a scope
-  into a prioritized, testable surface. Covers passive-first subdomain
-  enumeration, live-host + tech fingerprinting, URL/JS crawling and historical
-  collection, build-artifact & source leakage (JS source maps, .env, .git,
-  asset-manifest, webpack chunks), Swagger/OpenAPI discovery, extracting a SPA's
-  hidden backend API routes from its JS bundle, shadow/zombie/versioned API
-  inventory, parameter discovery, and the stack→bug-class map. Use at the start of
-  any target, when asked to map attack surface or enumerate subdomains/endpoints,
-  or when handed a JS-heavy SPA or an `*api*` host. Ownership/collision triage and
-  soft-404 handling live in `methodology` (run that on the output first); exploiting
-  what you find lives in the web-*/api-*/android-* skills.
+  Attack-surface discovery for web apps, APIs and mobile backends: passive-first
+  subdomain enumeration, live-host and tech fingerprinting, URL/JS crawling, source-
+  map/.env/.git leaks, SPA-to-hidden-API route extraction, parameter discovery,
+  subdomain takeover and the stack-to-bug-class map. Use at the start of any target,
+  when asked to map attack surface or enumerate subdomains/endpoints, or when handed
+  a JS-heavy SPA. Run `methodology` ownership triage on the output first.
 ---
 
 # Recon — Attack-Surface Mapping
@@ -119,7 +114,7 @@ kestrel=.NET), `X-Powered-By`, `Set-Cookie` name (`JSESSIONID`=Java,
 `laravel_session`=Laravel). JS paths: `/_next/static/`=Next, `/_nuxt/`=Nuxt,
 `main.*.chunk.js`=CRA, `runtime+polyfills+main`=Angular. If headers contradict
 (nginx + ASP.NET cookie), you've found a reverse proxy — note the origin for
-desync/cache attacks later.
+desync (`web-server-side`) and cache (`web-cache`) attacks later.
 
 | Stack | Hunt first | Hunt second |
 |---|---|---|
@@ -130,7 +125,7 @@ desync/cache attacks later.
 | Express/Node | prototype pollution | path traversal |
 | Spring Boot | Actuator (`/actuator/env`) | SpEL/Thymeleaf SSTI |
 | ASP.NET | ViewState deser | open redirect (ReturnUrl) |
-| Next.js | SSRF via Server Actions / `/_next/image` | open redirect |
+| Next.js | RCE by version (React2Shell, 2026 image bugs) | SSRF via Server Actions / `/_next/image` |
 | GraphQL | introspection → mutation authz | IDOR via `node(id:)` |
 
 For the framework-specific exploitation that a Spring Boot / Laravel / Next.js /
@@ -182,24 +177,15 @@ scanner "Criticals" missed entirely.)
 
 ## 6. Swagger/OpenAPI & shadow-API inventory
 
-A spec is a complete attack map: every endpoint, method, param type, and model.
-Test the full path list, not just `/swagger` — .NET often routes it at
-`/api/swagger/v1/swagger.json`:
-```
-/swagger/v1/swagger.json  /v3/api-docs  /openapi.json  /api/openapi.json
-/api-docs  /docs  /redoc  /graphql  /graphiql  /.well-known/openapi.json
-/actuator/mappings  /internal/swagger  /admin/swagger
-```
-```bash
-jq '.paths|keys' swagger.json        # → endpoint list for per-user BOLA testing
-jq '.components.schemas' swagger.json # → mass-assignment fields (isAdmin, role, tenantId)
-```
-**Shadow/zombie/versioned APIs:** enumerate the version history (`/v1 /v2 /beta
-/legacy`, header- and subdomain-based versioning), pull every reachable spec
-(including Wayback-only ones), and **behaviorally diff** old vs current for
-auth/rate-limit/validation regressions — not just response-shape differences. An
-old version often skips a check the current one added. Deep API testing →
-`api-discovery-testing`.
+Recon's job is to *find* the spec and the old API versions; mining them is
+`api-discovery-testing` (§1 spec paths + `jq` extraction, §2 shadow/versioned APIs and
+behavioral diffing). Two things to do here, while mapping:
+
+- Run the 30-second quick-win loop in §4 — it already probes the common spec paths.
+  .NET often serves the spec at `/api/swagger/v1/swagger.json`, so don't stop at `/swagger`.
+- Record every API version and host seen in JS, the Wayback Machine, and mobile apps
+  (`/v1 /v2 /beta /legacy`, header- and subdomain-based versioning) so the API skills
+  can diff old vs current.
 
 ## 7. Parameter discovery (after endpoints exist)
 
@@ -226,9 +212,10 @@ Dorks: `org:ORG password`, `org:ORG "Authorization: Bearer"`, `org:ORG .env`,
 P1  API endpoints with ID params      → web-auth-access-control / api-auth-authorization (IDOR/BOLA)
 P2  File upload / import features      → web-server-side (upload→RCE), web-client-side (SVG XSS)
 P3  OAuth / SSO / login flows          → web-auth-access-control
-P4  search / filter / url params       → web-injection (SQLi/SSTI), web-server-side (SSRF)
-P5  admin / debug / internal paths     → web-auth-access-control (auth bypass)
-P6  mobile backend hosts from an APK   → android-components-network → api-* skills
+P4  account/session pages behind a CDN → web-cache (cache deception)
+P5  search / filter / url params       → web-injection (SQLi/SSTI), web-server-side (SSRF)
+P6  admin / debug / internal paths     → web-auth-access-control (auth bypass)
+P7  mobile backend hosts from an APK   → android-components-network → api-* skills
 ```
 
 ## Handoffs

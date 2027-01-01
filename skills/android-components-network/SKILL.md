@@ -1,20 +1,13 @@
 ---
 name: android-components-network
 description: >-
-  Attack an Android app's exposed surface to other apps and the network. Covers
-  exported components (activities, services, receivers, content providers) and
-  invoking them via adb/a malicious app; deep links & App Links (scheme/host
-  validation gaps, parameter injection, intent redirection); intent
-  vulnerabilities (injection, redirection, PendingIntent hijack, implicit-
-  broadcast leaks); WebView security (addJavascriptInterface native-bridge RCE,
-  JS-enabled + untrusted loadUrl XSS, file:// local-file theft); content-
-  provider exploitation (SQL injection in query/where, path traversal via
-  openFile, exported data leak); network security config issues; and chaining a
-  mobile client into its backend API. Use when a decompiled manifest shows
-  exported components, intent-filters, deep-link schemes, a WebView, or content
-  providers, or to turn mobile recon into backend API testing.
-  Acquisition/decompilation is owned by `android-static-analysis`, runtime
-  instrumentation by `android-dynamic-analysis`. Follows `methodology`.
+  Attack an Android app's exposed surface: exported activities, services, receivers
+  and providers, deep links and App Links, intent injection/redirection,
+  PendingIntent hijack, WebView exploitation, content-provider SQLi/traversal,
+  network security config, and chaining the app into its backend API. Use when the
+  manifest shows exported components, intent-filters, deep-link schemes, a WebView
+  or providers. Decompilation is in `android-static-analysis`; runtime hooking is in
+  `android-dynamic-analysis`.
 ---
 
 # Android Components & Network Surface
@@ -58,6 +51,28 @@ adb shell am start -n com.target.app/.SomeActivity -e url "https://evil.com" \
   reaches an internal component or leaks a token.
 - **Privileged action without auth:** exported activity performs a state change
   (reset PIN, add device, change settings) reachable by any installed app.
+
+**Explicit intents skip the host check.** The hosts in an intent-filter (and App Links
+verification) only decide which app opens a normal link. Another app can name the
+exported activity directly and send any URL, so the app's own code must check it:
+```bash
+adb shell am start -n com.target.app/.MainActivity \
+  -a android.intent.action.VIEW -d "https://YOUR-HOST/poc.html"
+```
+What the Android version changes (test on a current one, not only on an old emulator):
+
+| Version | Effect |
+|---|---|
+| 9 and older | a background app can open the target by itself |
+| 10+ | the attacking app must be visible, or hold "Display over other apps" |
+| 13 | an intent that matches no filter is blocked if the **target** app has targetSdk 33+. The attacking app's targetSdk does not matter |
+| 14 | that block is off by default in AOSP (`@Disabled`, b/274147456) |
+
+`adb shell` is not a normal app: it can start things from the background. Confirm with
+a small test app before writing "any installed app" in a report.
+A link in a browser needs no malicious app and is the stronger vector, so look first
+for a custom scheme with no fixed host (`target://YOUR-HOST/poc.html`). Many programs
+exclude bugs that need a malicious app: read the rules.
 
 ## 3. Deep links & App Links
 
@@ -104,6 +119,32 @@ Reach the WebView via a deep link or exported activity that passes a URL. Proof 
 JS executing in the app's WebView, a native-bridge method invoked from attacker JS,
 or a private file exfiltrated.
 
+### List every bridge method, then pick the worst one
+
+Loading your page in the WebView is only the entry, and it is the part others report
+too. The severity comes from what the bridge gives to that page:
+
+1. List all handlers: `@JavascriptInterface` methods, or in React Native the
+   `switch`/`if` on `JSON.parse(data).type` inside `onMessage`.
+2. Rank them: returns a token or user data → sends a request as the user → reads a
+   file → writes a file → opens a URL or intent → only changes the UI.
+3. Does the handler check which page sent the message? `addJavascriptInterface` exposes
+   the object to **every frame**, so an iframe or an XSS on an allowed page reaches it too.
+
+React Native specifics:
+- `originWhitelist` allows every `http://` and `https://` site by default.
+- `onShouldStartLoadWithRequest` that blocks a few URLs is a denylist: any other host loads.
+- Test from your page: `window.ReactNativeWebView.postMessage(JSON.stringify({type:'X',data:{}}))`
+
+**File-write handler** (`DocumentDirectoryPath + '/' + data.path`): try `../`. A harmless
+file in `files/` proves a write, not traversal. To claim traversal, write a new marker
+file outside `files/` (e.g. `../cache/poc.txt`) on your own device. To claim more, show
+the app using data you wrote (AsyncStorage is in `databases/RKStorage`; back it up first).
+
+**One report, strongest impact first.** "Exported activity opens any URL" is often known
+already, and a later report on the same entry is closed as a duplicate even with a new
+sink. Put the bridge impact in the title and first line, not in a follow-up.
+
 ## 6. Content providers
 
 ```bash
@@ -143,7 +184,7 @@ of unauthenticated/under-authorized APIs.
 | exported component | a second app / adb triggers a privileged action or data access |
 | deep link | injected param reaches a sink (WebView/intent/file/API) with impact |
 | intent redirection | your intent reaches a non-exported/privileged component |
-| WebView | attacker JS executes in-app, or a private file is exfiltrated |
+| WebView | attacker JS executes in-app **and** a bridge method returns data or acts, or a private file is exfiltrated |
 | content provider | another app's data read, SQLi dump, or traversal to private files |
 Reachability alone isn't the finding — show the data/action it yields.
 

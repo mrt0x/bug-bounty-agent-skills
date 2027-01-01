@@ -1,19 +1,12 @@
 ---
 name: web-business-logic
 description: >-
-  Hunt business-logic and race-condition flaws — bugs in what the application is
-  allowed to do, not in how input is parsed. Covers numeric/price abuse (negative
-  or zero quantity, decimal/overflow, currency and unit confusion, client-side
-  amount trust on payment redirect), workflow/state abuse (step-skipping, replaying
-  a completed transition, immutable-field tampering mid-flow, idempotency-key
-  reuse), coupon/credit/referral and loyalty abuse, quantity/limit bypass, and race
-  conditions (TOCTOU) including the HTTP/2 single-packet attack — coupon/gift-card
-  double-spend, balance/withdraw races, OTP-validation races, signup/vote/limit
-  races. Explains how to model the intended flow, where to look, how to build a
-  concurrency harness, and how to prove financial or state impact without causing
-  real damage. Use when a target handles money, credits, carts, quotas, multi-step
-  workflows, or any single-use/limited operation. Access-control and auth bugs are
-  owned by `web-auth-access-control`. Follows `methodology`.
+  Hunt business-logic and race-condition flaws: price and quantity abuse,
+  workflow/state skipping, coupon, credit and referral abuse, and race conditions
+  (TOCTOU, HTTP/2 single-packet) such as double-spend and OTP races, with safe ways
+  to prove impact. Use when a target handles money, credits, carts, quotas, multi-
+  step workflows or any single-use or limited operation. Access-control and auth
+  bugs are in `web-auth-access-control`.
 ---
 
 # Web Business Logic & Race Conditions

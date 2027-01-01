@@ -1,20 +1,12 @@
 ---
 name: web-client-side
 description: >-
-  Hunt bugs at the browser trust boundary. Covers XSS (reflected, stored, and DOM
-  — context-aware payloads, source→sink mapping, WAF bypass), HTML injection
-  (markup without script execution → phishing/UI),
-  advanced client-side (DOM clobbering, postMessage origin abuse, service-worker
-  hijack, CSS injection/exfiltration, prototype-pollution-to-DOM-XSS), CSRF
-  (classic + SameSite bypasses, JSON/text-plain, GraphQL-via-GET, chained to ATO),
-  CORS misconfiguration (origin reflection with credentials, null origin,
-  subdomain-regex bypass), clickjacking (UI redressing of sensitive actions),
-  open redirect (and its role in OAuth/token-theft chains), and WebSocket security
-  (CSWSH, missing origin validation, message-level authz). Use when a target
-  reflects input into HTML/JS, emits Access-Control-* headers, can be framed,
-  redirects via a parameter, or uses WebSockets. Server-side injection is owned by
-  `web-injection`/`web-server-side`; this skill owns the client/browser-trust
-  layer. Follows `methodology`.
+  Hunt bugs at the browser trust boundary: XSS (reflected, stored, DOM), HTML
+  injection, CSP bypass, DOM clobbering and postMessage, CSRF, CORS
+  misconfiguration, clickjacking, open redirect and WebSocket hijacking. Use when a
+  target reflects input into HTML/JS, handles postMessage, emits Access-Control-*
+  headers, can be framed, redirects via a parameter, or uses WebSockets. Server-side
+  injection is in `web-injection` and `web-server-side`.
 ---
 
 # Web Client-Side (browser-trust boundary)
@@ -147,6 +139,8 @@ consent, login.
 Low alone (rejected on most programs). It pays as a chain link: OAuth
 `redirect_uri` token theft → ATO (→ `web-auth-access-control`), or open redirect on
 an allowlisted domain to defeat exact-match validation.
+Test every redirect parameter for CRLF too (`%0d%0aX-Test:1`): a new header in the
+response is worth far more than the redirect (→ `web-server-side`).
 
 ## WebSocket (CSWSH & more)
 

@@ -1,19 +1,12 @@
 ---
 name: web-auth-access-control
 description: >-
-  Test web application authentication, session management, federation, and access
-  control. Covers login & credential attacks (brute-force, rate-limit, credential
-  stuffing, user enumeration, CAPTCHA bypass), password-reset & account-recovery
-  flaws, MFA/2FA bypass, session management (fixation, invalidation, cookie flags),
-  JWT crypto forgery (alg:none, RS256→HS256 key confusion, kid/jku/jwk injection,
-  weak-secret cracking, claim tampering), OAuth 2.0 / OIDC (redirect_uri bypass,
-  state CSRF, PKCE/nonce, cross-client token confusion, nOAuth), SAML/SSO (XSW,
-  comment injection, signature stripping, audience/replay), and broken access
-  control & IDOR (horizontal/vertical, privilege escalation, path-normalization
-  authz bypass) and account-takeover chains. Use whenever a target has a login, session cookie,
-  `eyJ...` JWT, OAuth/SSO/SAML flow, password reset, MFA, or user-owned resources
-  accessed by id. Pure-API object/function-level authz (BOLA/BFLA) is owned by
-  `api-auth-authorization`. Follows `methodology`.
+  Test web authentication, sessions, federation and access control: login and
+  credential attacks, password reset, MFA bypass, session flaws, JWT forgery,
+  OAuth/OIDC, SAML/SSO, IDOR, privilege escalation and account-takeover chains. Use
+  when a target has a login, session cookie, JWT (`eyJ...`), OAuth/SSO/SAML flow,
+  password reset, MFA, or user-owned resources fetched by id. API-only BOLA/BFLA is
+  owned by `api-auth-authorization`.
 ---
 
 # Web Auth & Access Control
@@ -87,7 +80,9 @@ per-endpoint (gaps likely).
 ## D. Session management
 
 - **Fixation:** session ID not regenerated on login (set a known ID pre-auth, it
-  survives → hijack). Prove with two sessions.
+  survives → hijack). Prove with two sessions. Alone it needs a way to **set** the
+  victim's cookie: CRLF `Set-Cookie` (→ `web-server-side`), XSS or a subdomain. So when
+  the ID survives login, go and look for one of those.
 - **Weak invalidation:** session still valid after logout / password change /
   email change. (Not-invalidated-on-logout *alone* is usually Low/rejected; it
   pays when it enables persistent ATO after a password change.)

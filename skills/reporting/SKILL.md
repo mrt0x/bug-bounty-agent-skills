@@ -1,16 +1,12 @@
 ---
 name: reporting
 description: >-
-  Write and evidence a bug-bounty / authorized-testing report after a finding has
-  passed the methodology gates. Covers the impact-first title and body templates
-  (HackerOne, Bugcrowd, Intigriti, YesWeHack), human tone, the "prove it or don't
-  claim it" rule, CVSS 3.1 and 4.0 quick scoring, severity decision guide,
-  downgrade counters, evidence capture and redaction (cookie / PII black-bar / HAR
-  sanitization / clean DevTools & Burp screenshots), filename conventions, and
-  post-submission rotation hygiene. Use once a finding is validated and you are
-  ready to write it up or capture a PoC. The decision of WHETHER a finding is
-  reportable belongs to `methodology` (the 7-Question gate); this skill owns the
-  written artifact and its evidence. Not for choosing what to test.
+  Write and evidence a bug-bounty report after a finding has passed the
+  `methodology` gates: impact-first titles and templates for HackerOne, Bugcrowd and
+  Intigriti, CVSS 3.1/4.0 scoring and downgrade counters, evidence capture and
+  redaction (cookies, PII, HAR sanitizing) and pre-submit checks. Use when a finding
+  is validated and you are ready to write it up or capture a PoC. For YesWeHack, use
+  the `yeswehack-report` skill if installed.
 ---
 
 # Reporting — Write-up & Evidence Discipline
@@ -49,7 +45,7 @@ Good: `SSRF via image-import url param reaches AWS EC2 metadata service`
 Bad: `IDOR vulnerability found` · `Broken access control` · `Security issue in API`
 
 Triagers read titles in ~3 seconds to order the queue. Specific, impact-first
-titles get opened first.
+titles get opened first. (YesWeHack is the exception — see Platform notes.)
 
 ---
 
@@ -108,13 +104,19 @@ convinced) → everything else (only on follow-up).** Optimize the top ruthlessl
 | **HackerOne** | narrative | Summary → Steps → Impact → Fix | triager-set, contestable |
 | **Bugcrowd** | structured | severity-request ¶ → VRT category → title → body → remediation | VRT-default + manual override ¶ |
 | **Intigriti** | between | Summary → PoC → Impact → Recommendation | you propose, triager confirms; PoC *video* valued |
-| **YesWeHack** | reproduce-in-60s | Title → Summary → Steps (copy-paste curl) → Impact → Remediation | CVSS-driven; be concrete, never theoretical |
+| **YesWeHack** | reproduce-in-60s | Form fields + Description → Exploitation → PoC → Risk → Remediation | CVSS-driven; be concrete, never theoretical |
 
 - **Bugcrowd:** map to a VRT category; if the VRT default underrates impact, put a
   severity-request paragraph first, anchored in the CVSS vector string + business
   impact, and cite the platform's own VRT entry. Ask — escalation isn't automatic.
-- **YesWeHack / Intigriti:** enforce safe harbor and reproduce-from-scratch. Don't
-  invent impact; propose-don't-impose on remediation.
+- **YesWeHack:** if the `yeswehack-report` skill is installed, **use it instead of the
+  generic template and title formula in this file** — YWH has a fixed form (Bug type,
+  Scope, Vulnerable part, Part name, Payload, ...) and triage rewrites free-form
+  titles into its own sentence (`<Bug type> on <host> through <path> via <METHOD>
+  parameter "<input>" leads to <Impact>`). The evidence, redaction and CVSS rules
+  below still apply.
+- **Intigriti:** enforce safe harbor and reproduce-from-scratch. Don't invent impact;
+  propose-don't-impose on remediation.
 - **CVSS 3.1 vs platform default disagree ~30% of the time** (a CVSS-7.x High can
   map to a P4 default). Route *within* the platform's system, don't argue against it.
 
@@ -122,20 +124,39 @@ convinced) → everything else (only on follow-up).** Optimize the top ruthlessl
 
 ## CVSS quick reference
 
-**3.1 typical scores:**
+**3.1 typical scores** (each score recomputed from its vector with the CVSS 3.1
+formula — these are *starting points*; re-score for your actual finding):
 
 | Finding | CVSS 3.1 | Vector |
 |---|---|---|
 | IDOR read PII (auth) | 6.5 Med | AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N |
-| IDOR write/delete | 7.5 High | AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N |
+| IDOR write/delete | 8.1 High | AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N |
 | Auth bypass → admin | 9.8 Crit | AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H |
 | SQLi full dump | 9.1 Crit | AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N |
-| SSRF → cloud metadata | 9.1 Crit | AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N |
-| Stored XSS → session | 8.x High | AV:N/AC:L/PR:L/UI:R/S:C/C:H/I:L/A:N |
-| Race → double spend | 7.5 High | AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N |
+| SSRF → cloud metadata creds | 10.0 Crit | AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N |
+| Stored XSS → session | 7.6 High | AV:N/AC:L/PR:L/UI:R/S:C/C:H/I:L/A:N |
+| Race → double spend | 6.8 Med | AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N |
 
-> Stored-XSS UI is a judgment call — NVD/FIRST often score it UI:R (~7.6). Defend
-> UI:N ("no action beyond normal page use") or re-score before copying the number.
+> **Never copy a score from a table — compute it.** A score that does not match its
+> own vector is the first thing a triager's calculator exposes, and it costs you
+> credibility on the whole report. Paste the vector into
+> `first.org/cvss/calculator/3.1` (or run any CVSS 3.1 library) and use that number.
+> Judgment calls change the result a lot: Stored XSS with `UI:N` ("no action beyond
+> normal page use") scores 8.5, with `UI:R` 7.6; SSRF with `I:L` instead of `I:H`
+> scores 9.3. Choose the metric you can defend in one sentence.
+
+**Metric sanity check** (the mismatches triagers re-score most):
+- **AC:L vs AC:H for IDOR/BOLA:** a random UUIDv4 / HMAC / long opaque id the attacker
+  can't enumerate is `AC:H` — unless you *show* where victims' ids leak (another
+  response, a listing, a referrer). Sequential/short ids justify `AC:L`. One
+  cross-account read of an id you already knew is not "mass exploitation".
+- **PR:N** only when anyone can self-register or no login is needed; a paid tier,
+  invite or org membership is a real gate (`PR:L`/`PR:H`).
+- **UI:N** only if the victim does nothing; a click, paste or page visit is `UI:R`.
+- **S:C** only for a real trust-boundary crossing (browser origin, internal network).
+- **Base metrics only** — never set Temporal/Environmental yourself.
+- A 9.8 vector (`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`) on anything short of proven
+  unauthenticated RCE/full takeover is the classic inflated-report giveaway.
 
 **CVSS 4.0** (some newer programs): Scope is removed; adds Attack Requirements
 (AT), UI gains Passive/Active, and split Vulnerable (VC/VI/VA) vs Subsequent
@@ -216,7 +237,17 @@ get the unredacted version:
 [ ] No "could potentially" / "may allow"; no passive voice
 [ ] Every attached artifact redacted (cookies + other-user PII)
 [ ] Reproducible by the triager from a fresh session
+[ ] Every endpoint, parameter, header, CVE and library version in the text was
+    actually observed/fingerprinted (nothing filled in from memory)
+[ ] No generic class definition or OWASP boilerplate; no "In conclusion" summary
+[ ] Payloads use straight quotes/ASCII so they survive copy-paste
 ```
+
+**Verdict before submitting.** Review the draft as a strict triager (with the
+program's scope page open) and give one line: **READY**, **NEEDS FIXES** (list
+each issue → fix), or **DO NOT SUBMIT** (out-of-scope asset, excluded class, rules
+broken, no working PoC, or impact not shown by the PoC). Point to problems; don't
+silently rewrite the hunter's facts.
 
 ## Post-submission hygiene
 

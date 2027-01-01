@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-skills installer (murrtada/bug-bounty-agent-skills)
+# agent-skills installer (mrt0x/bug-bounty-agent-skills)
 #
 # Copies every <category>/SKILL.md in ./skills into the skill directories of
 # whichever agents are installed on this machine. Skips unknown/absent agents
@@ -9,6 +9,7 @@
 #   ./install.sh                 # auto-detect every installed agent
 #   ./install.sh --agent codex   # install into ONE agent only
 #   ./install.sh --dry-run       # show what WOULD be installed, do nothing
+#   ./install.sh --link          # symlink instead of copy: edits in this repo go live at once
 #
 # Per-agent detection + target directory (global scope):
 #   opencode        ~/.config/opencode/skills
@@ -23,13 +24,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="$SCRIPT_DIR/skills"
 DRY_RUN=0
+LINK=0
 ONLY_AGENT=""
 
 declare -A AGENT_BIN=( ["opencode"]="opencode" ["claude-code"]="claude" ["gemini"]="gemini" ["copilot"]="copilot" ["codex"]="codex" ["cursor"]="cursor" )
 declare -A AGENT_DIR=( ["opencode"]="$HOME/.config/opencode/skills" ["claude-code"]="$HOME/.claude/skills" ["gemini"]="$HOME/.gemini/skills" ["copilot"]="$HOME/.config/github-copilot/skills" ["codex"]="$HOME/.codex/skills" ["cursor"]="$HOME/.cursor/skills" )
 
 usage() {
-  sed -n '2,14p' "${BASH_SOURCE[0]}"
+  sed -n '2,16p' "${BASH_SOURCE[0]}"
   exit 0
 }
 
@@ -39,6 +41,8 @@ while [[ $# -gt 0 ]]; do
       ONLY_AGENT="$2"; shift 2 ;;
     --dry-run)
       DRY_RUN=1; shift ;;
+    --link)
+      LINK=1; shift ;;
     -h|--help)
       usage ;;
     *)
@@ -74,16 +78,27 @@ install_for_agent() {
     return 0
   fi
   mkdir -p "$dest"
-  local installed=0
+  local installed=0 mode="copied"
+  # Backups go OUTSIDE the skills dir so an old copy is never loaded as a duplicate.
+  local backups; backups="$(dirname "$dest")/skills-backup"
   for skill_dir in "$SKILLS_DIR"/*/; do
     local name; name="$(basename "$skill_dir")"
     if [[ -f "$skill_dir/SKILL.md" ]]; then
-      mkdir -p "$dest/$name"
-      cp "$skill_dir/SKILL.md" "$dest/$name/SKILL.md"
+      if [[ $LINK -eq 1 ]]; then
+        mode="linked"
+        if [[ -e "$dest/$name" && ! -L "$dest/$name" ]]; then
+          mkdir -p "$backups"
+          mv "$dest/$name" "$backups/$name.$(date +%Y%m%d%H%M%S)"
+        fi
+        ln -sfn "${skill_dir%/}" "$dest/$name"
+      else
+        mkdir -p "$dest/$name"
+        cp "$skill_dir/SKILL.md" "$dest/$name/SKILL.md"
+      fi
       installed=$((installed + 1))
     fi
   done
-  echo "  - $agent -> $dest  ($installed skills installed)"
+  echo "  - $agent -> $dest  ($installed skills $mode)"
   return 0
 }
 

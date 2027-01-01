@@ -1,20 +1,13 @@
 ---
 name: api-auth-authorization
 description: >-
-  Test API authentication and authorization — the OWASP API Top 10 access-
-  control core. Covers BOLA / object-level authorization (API1 — swap object ids
-  across accounts and tenants, incl. GraphQL GIDs), broken authentication (API2
-  — missing/weak API auth, API keys in URLs/bundles, token scoping, OAuth
-  client-credentials scope escalation), function-level authorization / BFLA
-  (API5 — low-priv access to admin methods via method, path, or GraphQL
-  mutation), mass assignment (binding privileged fields like
-  role/isAdmin/tenantId), sensitive business flows (API6), and server-side
-  parameter pollution into an internal API path. Use when a target exposes a
-  REST/GraphQL/gRPC API with object ids, user/tenant scoping, admin functions,
-  API keys/tokens, or object-update endpoints. Endpoint discovery, excessive
-  data, rate limiting, and protocol mechanics are owned by `api-discovery-
-  testing`; JWT crypto forgery and OAuth flow attacks by `web-auth-access-
-  control`. Uses the two-account method in `methodology`.
+  Test API authentication and authorization for REST, GraphQL and gRPC: BOLA
+  (object-level), BFLA (function-level), broken API auth and token scoping, mass
+  assignment, custom-role, invite and service-account escalation in SaaS, sensitive
+  business-flow abuse and server-side parameter pollution. Use when an API has object
+  ids, user/tenant scoping, custom roles, admin functions, API keys/tokens or
+  object-update endpoints. Endpoint discovery and protocol mechanics are in `api-
+  discovery-testing`; JWT forgery and OAuth flows are in `web-auth-access-control`.
 ---
 
 # API Authentication & Authorization
@@ -80,12 +73,47 @@ Admin function as a normal user:  POST /api/admin/users        GET /api/admin/ex
 Guess the admin verb/path from the spec or by pattern (…/users/{id} → …/admin/users/{id})
 Method-based BFLA: endpoint allows GET to a normal user but PUT/DELETE is unguarded
 GraphQL: call an admin/unscoped mutation as a low-priv user
-  mutation { createAdminUser(input:{role:ADMIN,...}){ token } }    # AS Watson pattern
-  mutation { runnerUpdate(input:{id:MINE, associatedProjects:[VICTIM]}) }  # GitLab CVE-2023-2478
+  mutation { createAdminUser(input:{role:ADMIN,...}){ token } }    # admin mutation as a normal user
+  mutation { updateResource(input:{id:MINE, projectIds:[VICTIM]}) }  # attach MY object to VICTIM's scope
 gRPC: invoke an internal/admin method directly when metadata/auth isn't enforced
 ```
 Test every function in the spec as A (low-priv) and unauthenticated. Proof = the
 privileged function executes for a caller who shouldn't be able to call it.
+
+### 3b. Custom roles, invites and service accounts (SaaS)
+
+Products with custom roles must answer one question everywhere: *may this caller give
+or use this right?* One place usually forgets it.
+
+**First map the doors.** Write down every way a right can be given: invite a user, invite
+a **group or team**, edit a pending invite, approve a request, default role, SSO/SCIM group
+mapping, share a project, create a service account or token. Find one door that refuses
+your low role, then ask for the same right through all the others.
+
+| Pattern | Test | Bug if |
+|---|---|---|
+| Second door | user invite refuses a stronger role → invite your own group with that role | you get the stronger role |
+| Same base, more extras | two custom roles on one base role, one with every extra permission | the check compares only the base role |
+| New built-in role | read the changelog for new roles, compare their rights with yours | you can invite a role that does what you may not |
+| Token makes token | a credential that may only create credentials asks for an admin one | the child has more rights than its parent |
+| Approve step | the owner must approve; call the approve endpoint yourself | a non-owner approves |
+| UI refuses, API answers | page gives 404/403 → send its GraphQL/REST query as the low role | private data comes back |
+| Parent check only | GraphQL: from an object you may read, walk to its children and siblings | a child you may not read comes back |
+| Locked at a higher level | setting is read-only in the project → **add** it again there | the lower copy wins |
+| Feature switched off | owner disables a feature; a role with that one permission opens it | the role still gets in |
+| Role from your own tenant | custom role in **your** org + object id from the other org in the body | you control their object (worst case, test it first) |
+
+Setup: an admin, plus one user whose custom role has the lowest base role and **one** extra
+permission. Repeat per permission: each one is a separate chance.
+
+**"By design" check, before you write anything.** Triagers often answer role bugs with
+"expected behaviour". You need at least one of these:
+1. The product refuses the same thing through another door (strongest: show both requests).
+2. The docs say this role may not do it (quote the sentence).
+3. An earlier accepted report or security release with the same impact.
+
+If the normal page openly offers the action to this role, it is by design: stop. Read the
+docs for every step first, because one documented step can sink the whole chain.
 
 ## 4. Mass assignment (privilege via extra fields)
 
@@ -131,6 +159,7 @@ secret, then complete ATO through the normal flow.
 | BOLA | account A reads/changes account B's object (show both identities) |
 | broken auth | request succeeds with no/invalid/underscoped/wrong-audience credential |
 | BFLA | a privileged function executes for a low-priv/unauth caller |
+| custom role / invite | the low role gains a right that another door refuses, shown with a before and after request |
 | mass assignment | the privileged field persisted and granted the capability |
 | SSPP | another user's secret/token read via the internal route |
 
