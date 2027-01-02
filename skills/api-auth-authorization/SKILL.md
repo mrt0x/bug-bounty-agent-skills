@@ -1,8 +1,8 @@
 ---
 name: api-auth-authorization
 description: >-
-  Test API authentication and authorization for REST, GraphQL and gRPC: BOLA
-  (object-level), BFLA (function-level), broken API auth and token scoping, mass
+  Test API authentication and authorization for REST, GraphQL and gRPC: BOLA/IDOR
+  (object-level) with ways past a 403, BFLA (function-level), broken API auth and token scoping, mass
   assignment, custom-role, invite and service-account escalation in SaaS, sensitive
   business-flow abuse and server-side parameter pollution. Use when an API has object
   ids, user/tenant scoping, custom roles, admin functions, API keys/tokens or
@@ -25,9 +25,11 @@ admin-only function).
 
 ---
 
-## 1. BOLA — Broken Object Level Authorization (API1)
+## 1. BOLA / IDOR — Broken Object Level Authorization (API1)
 
-The #1 API bug. Any endpoint that takes an object identifier is a candidate.
+The #1 API bug. Any endpoint that takes an object identifier is a candidate. Ask three
+questions: **who asks, what is checked, what is given?** Most bypasses in 1b work because
+the value that is *checked* is not the value that is *used*.
 
 ```
 # swap the id across two accounts / two tenants
@@ -45,6 +47,114 @@ UUIDs don't make it safe if they leak (in other responses, logs, referrers).
 Predictable/sequential ids are trivially enumerable. **Proof** = account A reading
 or changing account B's object — a 200 returning *your own* data is not BOLA.
 Severity: read PII = Medium–High, cross-tenant or write/delete = High–Critical.
+
+**Keep it safe.** These rules apply to everything in this section:
+- Use B's ids, taken from B's own session. Do not count through ids to find strangers.
+- Wildcards, lists, empty values, `0`, `-1`, `true` or a missing id go on **read requests
+  only**. On a write they can hit everybody: PHP turns `(int)[7302]` into `1`, and MariaDB
+  matches id `0` for an empty string.
+- If a stranger's data comes back, stop after that one answer. Do not open page 2.
+- Writes, exports, XSS and email changes: only against account B's own test objects.
+
+### 1a. Find every id, or add one
+
+- No id in the request? **Add one**: `GET /api/recordings` → `?owner=B`, `?user_id=B`, or the
+  header `X-User-ID: B`. Take the names from other requests and from *responses*, then run
+  arjun with your session (`recon` §7).
+- `me`, `self`, `current` → B's id. If the app wants a number, try B's UUID, username or email.
+- Change the field name, not only the value: `album_id` → `account_id`.
+- Decode ids that look encoded (base64, hex, Hashids/Sqids), change them, encode them again.
+- Create requests too: send your own `id` or `owner_id` with a new object.
+
+### 1b. Past a 403
+
+Save the plain refused request first, then change one thing at a time. Here A owns 7301 and
+B owns 7302.
+
+| Trick | Send | Why it can work |
+|---|---|---|
+| Two places | 7301 in the path, 7302 in the body, query or a header (`owner_id`, `X-Account-Id`) | the path is checked, the other one is used |
+| My parent, their child | `/orgs/MINE/projects/7302/files` | only the parent is checked |
+| Same parameter twice | `?id=7301&id=7302`, then the other order | PHP and Django take the last, Flask and Go the first, Express gives a list, Spring joins them |
+| Same JSON key twice | `{"id":7301,"id":7302}`, then the other order | Node, Python, PHP, Ruby and Go keep the last, so the check must sit in another parser (gateway, WAF) |
+| Key in other letters | `{"id":7301,"ID":7302}` | Go ignores upper and lower case in JSON keys |
+| List or object | `[7302]`, `{"id":7302}`, `[7301,7302]`, `"7301,7302"` | only the first item is checked, or the check fails on the type |
+| Wildcard (read only) | `*`, `%`, `_` (one `_` per character: `____`) | the id goes into a `LIKE` or a search query |
+| Empty or odd (read only) | `""`, `null`, `0`, `-1`, `true`, or no field at all | the check is skipped. Public case: an empty file key made the storage list every file |
+| Number written differently | `07302`, `+7302`, `7302%20`, `7302.0`, `7302abc` | the check compares text, the database compares numbers. MariaDB accepts all five, Postgres only the first three |
+| UUID written differently | upper case, no dashes, in `{}` | Postgres reads them all as the same UUID |
+| Dots in the path | `/homes/7301/../7302/plan`, `%2e%2e`, `..%2f` | the proxy checks the raw path, the app uses the clean one |
+| Path in other letters | `/api/ADMIN/homes/7302`, more in `web-auth-access-control` §H | the filter is exact, the router is not |
+| Another format | `/receipts/7302.json`, `.xml`, `.pdf`; JSON body → form body `home_id=7302` | another handler gives the same object without the check |
+| Another method | GET → POST, PUT, PATCH; `X-HTTP-Method-Override: PUT`, `_method=PUT` | only one method is checked |
+| Another version | `/api/v1/…`, the mobile app's host, GraphQL next to REST | the fix went into the new version only |
+| Rails `_json` | `{"id":7301,"_json":[7302]}` | the check reads one form, the action reads the other |
+
+Send dot paths with `curl --path-as-is` or Burp Repeater. curl, Python and `fetch` clean
+`/../` before sending, so without it you test nothing. Then combine two tricks, for example
+the old version plus a list.
+
+### 1c. Ids that look random
+
+| Id | Weak point |
+|---|---|
+| UUID v1 (`xxxxxxxx-xxxx-1xxx-…`) | made from time and machine. Create one just before and one just after B's, then the real one is between them ("sandwich") |
+| MongoDB ObjectId (24 hex) | time + a value fixed per process + a counter, so a neighbour id helps to work out B's |
+| Hashids/Sqids, base64, `md5(number)` | can be decoded or calculated |
+| UUID v4, v7, ULID | not guessable in practice. Find where it leaks: lists, search, invites, public profiles, emails, old URLs, a member who left |
+
+A random id is not a fix, but it changes the score: use AC:H, or AC:L if another endpoint
+gives the id away (`reporting`).
+
+### 1d. Other doors to the same object
+
+One door is fixed, the next one often is not. Try B's object through each:
+```
+Export, report, "email me a copy"   POST /export {"home_id":B,"email":"<mine>"}  → 202, the data comes by mail
+Share link                          /share?token=MINE&camera=B     (good token, wrong object)
+Side features                       search, autocomplete, preview, translate, history, copy, restore
+A child on B's object               POST /doors/B/codes {"name":"x","code":"4711"}
+A reference inside my own object    {"assignee_id":B,"attachment_ids":[B],"template_id":B}  → read MY object back
+Copy, move, import, merge           B as the source (read), then as the target (write)
+Bulk                                {"ids":[MINE,B]}               (is every id checked?)
+File storage                        {"key":"<B's file key>"}       → signed download or upload URL
+GraphQL                             node(id:), nodes(ids:[…]), aliases, nested fields,
+                                    _entities(representations:[{__typename:"User",id:"B"}])
+WebSocket                           subscribe with B's id          (→ web-client-side)
+Supabase / PostgREST                tables without row-level security, /rest/v1/rpc/<function>
+AI assistant in the app             ask it for B's marker
+```
+
+### 1e. Access that comes later or stays too long
+
+- **Second-order:** put B's id in my scheduled job, automation, webhook or import file and let
+  it run. The worker often has full rights and does not check again.
+- **Leftover access:** as a member, collect everything that gives access: session, refresh
+  token, API key, open WebSocket, share link, scheduled report, email subscription. Remove the
+  member (then repeat with a lower role instead). Replay each one at once and again after
+  15 minutes, and report how long it still works.
+
+### 1f. Read the whole answer
+
+- Compare body and size, not only the status. Read 403, 404, 422 and 302 bodies too: a refusal
+  can still print the private title, owner or email.
+- **Blind:** a 202, 204 or even an error can hide an action that worked. Look from B's session
+  or in the mailbox.
+- A search or filter on a hidden field (200 with a match, 204 without) leaks it bit by bit.
+
+### 1g. Chains that raise the impact
+
+- Write to B's object + no output encoding → XSS in B's page:
+  `PATCH /cameras/B {"name":"<img src=x onerror=…>"}` (→ `web-client-side`).
+- `PUT /account/email {"email":"<mine>","user_id":B}` → forgot password → account takeover.
+- A new code, key, invite or member on B's object → access that stays.
+- One endpoint leaks B's id, another accepts it → a random id no longer protects.
+
+### 1h. Nothing works?
+
+Go through the list again: every **object** (files, comments, orders, invitations), every
+**action** (read, change, delete, export, restore), the **mobile app**, **two tricks
+together**, and **new features** from the changelog. Save half-finished ideas in `leads.md`.
 
 ## 2. Broken authentication (API2)
 
@@ -156,7 +266,9 @@ secret, then complete ATO through the normal flow.
 
 | Class | Proof |
 |---|---|
-| BOLA | account A reads/changes account B's object (show both identities) |
+| BOLA | account A reads/changes account B's object (show both identities; for a write, B's view before and after) |
+| BOLA past a 403 | the plain request is refused, the changed one returns B's marker |
+| leftover access | the credential still works after the member was removed, with the times |
 | broken auth | request succeeds with no/invalid/underscoped/wrong-audience credential |
 | BFLA | a privileged function executes for a low-priv/unauth caller |
 | custom role / invite | the low role gains a right that another door refuses, shown with a before and after request |
@@ -167,7 +279,10 @@ secret, then complete ATO through the normal flow.
 
 Check object ownership on every access (`obj.owner == caller`), not just that the
 caller is authenticated; derive the tenant/user from the session, never from a
-client-supplied id/header; enforce function authz server-side per endpoint and per
+client-supplied id/header; put the owner in the query itself (`WHERE id = ? AND owner_id = ?`)
+and use one check for every path, method, format and version; check again when a background
+job runs; tie share tokens to one object; random ids are only a second wall;
+enforce function authz server-side per endpoint and per
 GraphQL field/mutation (deny by default); split read vs write DTOs so privileged
 fields can't be bound; validate token scope and audience on every call; rate-limit
 sensitive flows.

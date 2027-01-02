@@ -155,6 +155,14 @@ Test: replay the handshake from an off-origin page; check Origin enforcement and
 whether messages carry independent auth. Targets: chat, live dashboards, trading,
 notifications.
 
+**IDOR over WebSocket:** copy the subscribe message from B's socket, then send it on A's:
+```bash
+wscat -c wss://$TARGET/live -H "Cookie: session=$A"
+> {"subscribe":"home-<B's id>"}      # bug: B's history or live events arrive here
+```
+Then keep a member's socket open and remove that member. Events that still arrive are
+leftover access (`api-auth-authorization` §1e).
+
 ---
 
 ## Validation gates

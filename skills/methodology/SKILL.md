@@ -196,6 +196,20 @@ class is not a hit. The canary must be one you can prove is yours.
 byte-identical to the `403` baseline is not a bypass. Diff the body, not the
 status line.
 
+**Two-account diff (the method for every access-control test).**
+1. Use two accounts of your own: A (attacker) and B (victim). If the app has tenants, make two
+   tenants as well, plus one member you can remove later.
+2. As B, create one object of every type with a marker in its name (`b-invoice-7f3a`). Note the
+   ids from **B's own** traffic.
+3. Replay B's request with A's session, then with no session. Autorize or Auth Analyzer (Burp)
+   do this for every request while you browse.
+4. Compare three answers: B's own, A on B's object, and A on an object you created and deleted
+   (this is what a real "no" looks like).
+5. For a write, look at the result **from B's session**. A 200 can change nothing or create a
+   new object for A, and an error can hide a write that worked.
+
+Finding = B's marker in A's answer, or B's object changed. A 200 with A's own data is not one.
+
 **Two-technique cross-validation.** One signal can be jitter/cache/coincidence.
 Confirm every "vulnerable" verdict with a second independent technique:
 

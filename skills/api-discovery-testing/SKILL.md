@@ -74,6 +74,7 @@ see.
 ```
 HTTP verb tampering:  GET-for-CSRF, X-HTTP-Method-Override: PUT, TRACE enabled
 Duplicate/array params: ?id=1&id=2 (first-vs-last wins), id[]=1&id[]=2
+  on an object id, these two are IDOR bypasses → full table in api-auth-authorization §1b
 Verbose errors leaking stack/ORM/paths (feed malformed JSON, wrong types)
 CORS reflect-origin+credentials (full detail → web-client-side)
 SSRF via an argument that is a URL (source=, url=, webhook=) → web-server-side,

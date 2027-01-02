@@ -178,7 +178,9 @@ test account, not just "the assertion was accepted." XXE-in-assertion → `web-i
 ## H. Broken access control & IDOR (A01)
 
 The core method (two accounts, swap the identifier, diff the response) is in
-`methodology`. Here's the surface:
+`methodology`. If the plain swap gives a 403, use the IDOR playbook in
+`api-auth-authorization` §1 (bypass table, random-looking ids, share links, exports, leftover
+access). It works the same with a session cookie. Here's the surface:
 
 ```
 Horizontal (IDOR/BOLA): swap id/uuid across accounts
@@ -200,6 +202,7 @@ baseline (status+body), then diff each variant:
 ```
 /path/   /path//   /path;  /path%2f  /path%2e%2e/  /PaTh  /path%5c  /path%252f  /path/path
 ```
+Send them with `curl --path-as-is` or Burp Repeater, because normal clients clean `/../` first.
 Signal = status/body DIFFERS from baseline AND a protected handler is reached. 404
 on the variant = matcher and router agreed = not a bypass; follow 30x and re-test.
 Also try method confusion (GET↔POST, OPTIONS, HEAD, TRACE) on the same path. Always
@@ -217,7 +220,8 @@ claiming Critical (see `methodology` pre-severity gate):
 - JWT forge → identity swap → admin
 - session fixation / no-invalidation-after-password-change → persistent ATO
 - SSO subdomain takeover at `redirect_uri` → ATO (→ `recon` for the takeover)
-- email change without re-auth → reset → ATO
+- email change without re-auth, or with B's `user_id` in the body → reset → ATO
+- IDOR write into B's object + stored XSS in B's page → action in B's session → ATO
 
 ## False positives / not-a-finding (without a chain)
 

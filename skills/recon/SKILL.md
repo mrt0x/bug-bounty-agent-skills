@@ -190,9 +190,13 @@ behavioral diffing). Two things to do here, while mapping:
 ## 7. Parameter discovery (after endpoints exist)
 
 ```bash
-arjun -u https://$TARGET/api/endpoint -m GET,POST --stable
+# one method per run: "-m GET,POST" silently tests only POST
+arjun -u https://$TARGET/api/endpoint -m GET --stable --rate-limit 5 --headers "Cookie: session=$A"
 x8 -u https://$TARGET/api/endpoint -w ~/wordlists/burp-parameter-names.txt
 ```
+- Send your own session, or you only test the login page.
+- Repeat with `-m POST` (form) or `-m JSON`, but not on endpoints that create, send or pay.
+- A hit like `owner`, `user_id` or `account` → try account B's id (`api-auth-authorization` §1).
 
 ## 8. GitHub / secret recon (in-scope orgs only)
 
